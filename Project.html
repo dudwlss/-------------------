@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>따릉이 조회서비스</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 0;
+        padding: 0;
+      }
+      #map {
+        width: 100%;
+        height: 100vh; /* 전체 화면 꽉 채우기 */
+      }
+      .controls {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 10; /* 지도 위에 떠있어야 함 */
+        background: white;
+        padding: 10px;
+        border-radius: 8px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      }
+      button {
+        padding: 8px 16px;
+        font-size: 16px;
+        cursor: pointer;
+        background-color: #2ecc71;
+        color: white;
+        border: none;
+        border-radius: 4px;
+      }
+      button:hover {
+        background-color: #27ae60;
+      }
+      #status {
+        margin-top: 10px;
+        font-size: 14px;
+      }
+    </style>
+    <script
+      type="text/javascript"
+      src="//dapi.kakao.com/v2/maps/sdk.js?appkey=19aa71eebf005b2446c5f18c48aee189&libraries=services"
+    ></script>
+  </head>
+  <body>
+    <div class="controls">
+      <h2>서울시 공공자전거 실시간 대여정보</h2>
+      <button onclick="loadBikeData()">대여소 조회 (상위 1000개)</button>
+      <div id="status">버튼을 눌러주세요.</div>
+    </div>
+
+    <div id="map"></div>
+    <script>
+      let map;
+      let markers = [];
+      const SEOUL_API_KEY = "5166694f61796a6937335451676866";
+
+      function loadBikeData() {
+        document.getElementById("status").innerText = "데이터 불러오는 중...";
+
+        const startIndex = 1;
+        const endIndex = 1000;
+        const url = `http://openapi.seoul.go.kr:8088/5166694f61796a6937335451676866/json/bikeList/1/1000/`;
+
+        console.log("요청 URL:", url);
+
+        fetch(url)
+          .then((res) => res.json())
+          .then((data) => {
+            console.log("응답 데이터:", data);
+
+            // API 응답 구조 확인 (rentBikeStatus -> row)
+            const rows = data.rentBikeStatus?.row;
+
+            if (!rows) {
+              document.getElementById("status").innerText =
+                "데이터를 가져오지 못했습니다.";
+              return;
+            }
+
+            // 기존 마커 모두 지우기 (새로고침 시 중복 방지)
+            deleteMarkers();
+
+            // 데이터 반복문 돌며 마커 생성
+            rows.forEach((station) => {
+              // 위도(lat), 경도(lng) 정보 가져오기
+              const lat = station.stationLatitude;
+              const lng = station.stationLongitude;
+              const name = station.stationName;
+              const count = station.parkingBikeTotCnt; // 현재 주차된 자전거 수
+
+              // 좌표 객체 생성
+              const position = new kakao.maps.LatLng(lat, lng);
+
+              // 마커 생성
+              const marker = new kakao.maps.Marker({
+                position: position,
+                map: map, // 생성과  동시에 지도에 표시
+                title: name, // 마우스 올리면 이름 나옴
+              });
+
+              // 인포윈도우(말풍선) 내용
+              const content = `
+                <div style="padding:5px; font-size:12px;">
+                  <strong>${name}</strong><br>
+                  자전거: <span style="color:blue; font-weight:bold">${count}</span>대
+                </div>
+              `;
+
+              // 인포윈도우 생성
+              const infowindow = new kakao.maps.InfoWindow({
+                content: content,
+              });
+
+              // 마커에 마우스 올리면 말풍선 열기
+              kakao.maps.event.addListener(marker, "mouseover", function () {
+                infowindow.open(map, marker);
+              });
+
+              // 마커에서 마우스 치우면 말풍선 닫기
+              kakao.maps.event.addListener(marker, "mouseout", function () {
+                infowindow.close();
+              });
+
+              // 관리 배열에 추가
+              markers.push(marker);
+            });
+
+            document.getElementById(
+              "status"
+            ).innerText = `총 ${rows.length}개의 대여소를 표시했습니다.`;
+
+            // 첫 번째 대여소 위치로 지도 이동 (선택사항)
+            if (rows.length > 0) {
+              const first = rows[0];
+              map.setCenter(
+                new kakao.maps.LatLng(
+                  first.stationLatitude,
+                  first.stationLongitude
+                )
+              );
+            }
+          })
+          .catch((err) => {
+            console.error(err);
+            document.getElementById("status").innerText =
+              "에러 발생 (콘솔 확인)";
+          });
+      }
+
+      // 지도 위의 모든 마커를 지우는 함수
+      function deleteMarkers() {
+        for (let i = 0; i < markers.length; i++) {
+          markers[i].setMap(null);
+        }
+        markers = [];
+      }
+
+      window.onload = function () {
+        kakao.maps.load(function () {
+          const container = document.getElementById("map");
+          const options = {
+            center: new kakao.maps.LatLng(37.5665, 126.978), // 서울 시청 중심
+            level: 5, // 지도를 조금 더 확대해서 보여줌
+          };
+          map = new kakao.maps.Map(container, options);
+        });
+      };
+    </script>
+  </body>
+</html>
